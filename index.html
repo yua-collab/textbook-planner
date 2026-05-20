@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<title>問題集プランナー</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{height:100%;height:-webkit-fill-available}
+body{background:#1C1C1E;color:#fff;font-family:'Hiragino Sans','Hiragino Kaku Gothic ProN',Meiryo,sans-serif;-webkit-text-size-adjust:100%;min-height:100vh;min-height:-webkit-fill-available}
+#app{max-width:480px;margin:0 auto;min-height:100vh;padding-bottom:88px;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+.inp{display:block;width:100%;min-width:0;background:#3A3A3C;border:1px solid #48484A;border-radius:12px;padding:12px 14px;color:#fff;font-size:16px;outline:none;font-family:inherit;-webkit-appearance:none;appearance:none}
+textarea.inp{resize:none}
+input[type=date].inp{padding:11px 14px}
+input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.6);cursor:pointer;flex-shrink:0}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none}
+input[type=number]{-moz-appearance:textfield}
+.btn{display:block;width:100%;padding:14px;border-radius:13px;border:none;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;transition:opacity .15s;-webkit-tap-highlight-color:transparent}
+.btn:active{opacity:.75}
+.btn-p{background:#5B9CF6;color:#fff}
+.btn-g{background:transparent;border:1px solid #48484A;color:#AEAEB2}
+.btn-r{background:#FF453A;color:#fff}
+.seg{display:flex;gap:8px}
+.sb{flex:1;padding:12px 0;border-radius:12px;border:1px solid #48484A;background:#3A3A3C;color:#AEAEB2;font-size:15px;cursor:pointer;font-family:inherit;transition:.15s;-webkit-tap-highlight-color:transparent}
+.sb.on{background:#5B9CF6;border-color:#5B9CF6;color:#fff}
+.days{display:flex;gap:6px}
+.db{flex:1;padding:10px 0;border-radius:10px;border:1px solid #48484A;background:#3A3A3C;color:#636366;font-size:14px;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent}
+.db.on{background:#5B9CF6;border-color:#5B9CF6;color:#fff;font-weight:700}
+.bufs{display:flex;gap:8px}
+.bb{flex:1;padding:10px 6px;border-radius:12px;border:1px solid #48484A;background:#3A3A3C;color:#AEAEB2;cursor:pointer;font-family:inherit;text-align:center;-webkit-tap-highlight-color:transparent}
+.bb.on{background:rgba(91,156,246,.18);border-color:#5B9CF6;color:#89C4FF}
+.card{background:#2C2C2E;border-radius:18px;border:1px solid #48484A;padding:16px 18px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center}
+.txt-muted{color:#AEAEB2;font-size:13px}
+.txt-dim{color:#636366;font-size:12px}
+.sec-title{font-size:15px;font-weight:600}
+.field{margin-bottom:16px}
+.lbl{display:block;font-size:13px;color:#AEAEB2;margin-bottom:6px;font-weight:500}
+.pt{background:#3A3A3C;border-radius:4px;height:4px;margin-top:14px}
+.pf{height:100%;border-radius:4px;transition:width .6s}
+.steps{display:flex;gap:6px;padding:52px 20px 12px}
+.step{flex:1;height:3px;border-radius:2px;background:#48484A;transition:.3s}
+.step.on{background:#5B9CF6}
+.cb{width:100%;background:#2C2C2E;border:1px solid #48484A;padding:13px 16px;color:#fff;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-family:inherit;font-size:14px;font-weight:600;-webkit-tap-highlight-color:transparent}
+.fab{position:fixed;bottom:28px;bottom:calc(28px + env(safe-area-inset-bottom,0px));right:22px;width:56px;height:56px;border-radius:50%;border:none;background:#5B9CF6;color:#fff;font-size:30px;line-height:56px;text-align:center;cursor:pointer;box-shadow:0 6px 24px rgba(91,156,246,.45);transition:.15s;-webkit-tap-highlight-color:transparent}
+.fab:active{transform:scale(.9)}
+.legend{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:8px;font-size:11px}
+.errmsg{color:#FF453A;font-size:13px;margin-top:8px;display:none}
+.today-panel{background:#2C2C2E;border-radius:18px;border:1px solid #48484A;padding:14px 18px;margin:0 16px 16px}
+#save-err{display:none;position:fixed;top:0;left:0;right:0;background:#FF453A;color:#fff;padding:14px 16px;text-align:center;font-size:13px;font-weight:600;z-index:999;padding-top:calc(14px + env(safe-area-inset-top,0px))}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:#2C2C2E}
+::-webkit-scrollbar-thumb{background:#48484A;border-radius:2px}
+</style>
+</head>
+<body>
+<div id="save-err">保存失敗: プライベートモードまたは容量超過の可能性があります</div>
+<div id="app"></div>
+<script>
+'use strict';
+
+/* ===================================================
+   STORAGE
+   =================================================== */
+var STOR_KEY = 'plannerData';
+var STOR_VER = 1;
+var saveErrTimer = null;
+
+function save() {
+  try {
+    localStorage.setItem(STOR_KEY, JSON.stringify({ version: STOR_VER, books: books }));
+  } catch(e) {
+    var b = document.getElementById('save-err');
+    if (b) { b.style.display = 'block'; clearTimeout(saveErrTimer); saveErrTimer = setTimeout(function(){ b.style.display='none'; }, 4000); }
+  }
+}
+function load() {
+  try {
+    var raw = localStorage.getItem(STOR_KEY);
+    if (raw) { var d = JSON.parse(raw); if (d && Array.isArray(d.books)) { books = d.books; return; } localStorage.removeItem(STOR_KEY); books = []; return; }
+    var old = localStorage.getItem('plannerBooks');
+    if (old) { var p = JSON.parse(old); if (Array.isArray(p)) books = p; }
+  } catch(e) { try { localStorage.removeItem(STOR_KEY); } catch(e2) {} books = []; }
+}
+
+/* ===================================================
+   UTILS
+   =================================================== */
+function $(id) { return document.getElementById(id); }
+function parseDate(s) { if (!s) return null; var d = new Date(s + 'T00:00:00'); return isNaN(d.getTime()) ? null : d; }
+function toStr(d) {
+  if (!d || isNaN(d.getTime())) return '';
+  var y=d.getFullYear(), m=d.getMonth()+1, day=d.getDate();
+  return y+'-'+(m<10?'0':'')+m+'-'+(day<10?'0':'')+day;
+}
+function today() { return toStr(new Date()); }
+function addDays(s, n) { var d=parseDate(s); if (!d) return ''; d.setDate(d.getDate()+n); return toStr(d); }
+function dateRange(s, e) {
+  var sd=parseDate(s), ed=parseDate(e); if (!sd||!ed) return [];
+  var r=[], c=new Date(sd.getTime());
+  while (c<=ed) { r.push(toStr(c)); c.setDate(c.getDate()+1); }
+  return r;
+}
+var DOWJP = ['日','月','火','水','木','金','土'];
+function fmt(s) { var d=parseDate(s); if (!d) return s||''; return (d.getMonth()+1)+'/'+d.getDate()+'('+DOWJP[d.getDay()]+')'; }
+function dowNum(s) { var d=parseDate(s); return d?d.getDay():0; }
+function uid() { return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function esc(s) {
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+/* ===================================================
+   PROGRESS HELPERS  (supports both old & new format)
+   =================================================== */
+/* Read progress amounts from both progress (old) and dailyLog (new) */
+function getProgressAmounts(b) {
+  var amounts = {};
+  var p = b.progress || {};
+  Object.keys(p).forEach(function(d) { amounts[d] = p[d]; });
+  var dl = b.dailyLog || {};
+  Object.keys(dl).forEach(function(d) { if (dl[d] && dl[d].amount != null) amounts[d] = dl[d].amount; });
+  return amounts;
+}
+function totalProgress(b) {
+  var a = getProgressAmounts(b);
+  return Object.keys(a).reduce(function(s,d){ return s+(a[d]||0); }, 0);
+}
+/* Daily stats for date range — for future analytics */
+function getDailyStats(b, startDate, endDate) {
+  var st = bookStats(b), amounts = getProgressAmounts(b);
+  return dateRange(startDate, endDate).map(function(d) {
+    var target = st.map[d]||0, amount = amounts[d]||0;
+    return { date:d, amount:amount, target:target, achieved:target>0&&amount>=target, surplus:amount-target };
+  });
+}
+/* Consecutive achieved learning days */
+function getStreak(b) {
+  var st = bookStats(b), td = today(), amounts = getProgressAmounts(b);
+  var ld = st.ld.filter(function(d){ return d<=td; }).reverse();
+  var streak = 0;
+  for (var i=0; i<ld.length; i++) {
+    var d=ld[i], t=st.map[d]||0;
+    if (t>0 && (amounts[d]||0)>=t) streak++;
+    else break;
+  }
+  return streak;
+}
+function getWeeklySummary(b) { return getDailyStats(b, addDays(today(),-6), today()); }
+
+/* ===================================================
+   SCHEDULE
+   =================================================== */
+function learningDates(b) {
+  if (!b.startDate||!b.deadline) return [];
+  var eff=addDays(b.deadline,-(b.bufferDays||0));
+  if (!eff||eff<b.startDate) return [];
+  var all=dateRange(b.startDate,eff);
+  if (b.mode==='every') return all;
+  return all.filter(function(d){ return (b.selectedDays||[]).indexOf(dowNum(d))>=0; });
+}
+function bookStats(b) {
+  var adj=b.adjustments||{}, ld=learningDates(b);
+  var adjD=Object.keys(adj).filter(function(d){ return ld.indexOf(d)>=0; });
+  var adjT=adjD.reduce(function(s,d){ return s+adj[d]; },0);
+  var ua=ld.length-adjD.length, remaining=Math.max(0,b.total-adjT);
+  var base=ua>0?Math.floor(remaining/ua):0, rem=ua>0?remaining%ua:0;
+  var map={}, uaCount=0;
+  ld.forEach(function(d){ if (adj[d]!==undefined){map[d]=adj[d];}else{map[d]=uaCount<rem?base+1:base;uaCount++;} });
+  return {ld:ld,base:base,rem:rem,map:map,totalSched:adjT+remaining};
+}
+
+/* ===================================================
+   GRAPH  — 3-pass rebuild
+   PASS 1: cumulativeSolved  {date → totalSolved}  string compare (Safari safe)
+   PASS 2: pts array  anchor[0] + one point per date, hasProgress per day
+   PASS 3: carry-forward with index comparison only
+   =================================================== */
+function buildGraph(b) {
+  if (!b.startDate || !b.deadline) {
+    return { pts: [], canFinish: false, effEndIdx: -1, lastTi: -1 };
+  }
+  var st = bookStats(b);
+  var amounts = getProgressAmounts(b);
+  var dates = dateRange(b.startDate, b.deadline);
+  if (!dates.length) {
+    return { pts: [], canFinish: false, effEndIdx: -1, lastTi: -1 };
+  }
+  var todayStr = today();
+  var effEnd = addDays(b.deadline, -(b.bufferDays || 0));
+  var effEndIdxInDates = dates.indexOf(effEnd);
+
+  /* ── PASS 1: cumulative solved map (string comparison — no getTime) ── */
+  var cumulativeSolved = {};
+  var runningSolved = 0;
+  dates.forEach(function(date) {
+    if (date > todayStr) return;          // YYYY-MM-DD strings sort correctly
+    runningSolved += Number(amounts[date] || 0);
+    cumulativeSolved[date] = runningSolved;
+  });
+
+  /* ── PASS 2: build pts (anchor + one per date) ── */
+  var pts = [{
+    date: dates[0], label: fmt(dates[0]),
+    ideal: b.total, actual: b.total, hasProgress: false
+  }];
+  var cumulativeIdeal = 0;
+  var lastTi = 0;
+
+  dates.forEach(function(date, i) {
+    cumulativeIdeal += Number(st.map[date] || 0);
+    var idealVal = Math.max(0, b.total - cumulativeIdeal);
+    var actualVal = null;
+    if (date <= todayStr) {
+      actualVal = Math.max(0, b.total - (cumulativeSolved[date] || 0));
+      lastTi = i + 1;   // +1 for anchor offset
+    }
+    pts.push({
+      date: date, label: fmt(date),
+      ideal: idealVal, actual: actualVal,
+      hasProgress: amounts[date] != null && Number(amounts[date]) > 0
+    });
+  });
+
+  /* ── PASS 3: carry-forward by index (no date comparison at all) ── */
+  var runningActual = b.total;
+  for (var i = 0; i < pts.length; i++) {
+    if (pts[i].actual !== null) {
+      runningActual = pts[i].actual;
+    } else if (i <= lastTi) {
+      pts[i].actual = runningActual;
+    }
+  }
+
+  /* ── req: lastActual → 0 at effective deadline ── */
+  var ptsEffEndIdx = effEndIdxInDates >= 0 ? effEndIdxInDates + 1 : pts.length - 1;
+  if (lastTi >= 0) {
+    var lastActual = pts[lastTi].actual || 0;
+    var endIdx = Math.min(ptsEffEndIdx, pts.length - 1);
+    var distance = endIdx - lastTi;
+    pts[lastTi].req = lastActual;
+    if (distance > 0 && lastActual > 0) {
+      for (var ri = lastTi + 1; ri < pts.length; ri++) {
+        pts[ri].req = ri <= endIdx
+          ? Math.max(0, Math.round(lastActual * (1 - (ri - lastTi) / distance)))
+          : 0;
+      }
+    } else {
+      for (var ri = lastTi + 1; ri < pts.length; ri++) pts[ri].req = 0;
+    }
+  }
+
+  return {
+    pts: pts, canFinish: st.totalSched >= b.total,
+    effEndIdx: ptsEffEndIdx, lastTi: lastTi
+  };
+}
+
+function getChartOpts(b, g) {
+  var at=totalProgress(b), completed=b.total>0&&at>=b.total;
+  var effEndIdx=g.effEndIdx, n=g.pts.length;
+  var bufStartIdx=(b.bufferDays>0&&effEndIdx>=0&&effEndIdx<n-1)?effEndIdx+1:-1;
+  return {completed:completed, bufStartIdx:bufStartIdx, effEndIdx:effEndIdx, lastTi:g.lastTi};
+}
+
+/* ===================================================
+   STATE
+   =================================================== */
+var books=[], screen='home', selId=null, formStep=0, form={};
+var detOpen={info:false,adj:false,del:false,idate:today()};
+var adjLocal={}, resizeTimer=null;
+load();
+/* minutes → "約X分" / "約Xh Ym" */
+function fmtMins(mins) {
+  if (!mins || mins <= 0) return '';
+  var m = Math.round(mins);
+  if (m < 60) return '約' + m + '分';
+  var h = Math.floor(m / 60), r = m % 60;
+  return '約' + h + '時間' + (r > 0 ? r + '分' : '');
+}
+
+function mkForm(){
+  return{id:null,name:'',purpose:'',reward:'',unit:'questions',total:'',
+    minutesPerUnit:2,
+    startDate:today(),deadline:'',bufferDays:0,mode:'every',
+    selectedDays:[1,2,3,4,5],adjustments:{},progress:{},dailyLog:{}};
+}
+
+/* Inline-safe setters */
+function setFormStart(v){form.startDate=v;}
+function setFormDeadline(v){form.deadline=v;}
+function setDetDate(v){detOpen.idate=v;render();}
+function setDetDel(v){detOpen.del=v;render();}
+function toggleDetInfo(){detOpen.info=!detOpen.info;render();}
+function toggleDetAdj(){detOpen.adj=!detOpen.adj;render();}
+function setAdjVal(date,v){adjLocal[date]=v;}
+
+/* ===================================================
+   RING SVG
+   =================================================== */
+function ring(pct,sz,sw){
+  sz=sz||80;sw=sw||7;
+  var r=(sz-sw)/2,ci=2*Math.PI*r,p=Math.min(pct,1),off=ci*(1-p);
+  var col=p>=1?'#30D158':p>=.7?'#5B9CF6':p>=.4?'#FFD60A':'#FF453A';
+  var cx=sz/2,cy=sz/2;
+  return `<svg width="${sz}" height="${sz}" style="flex-shrink:0">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#3A3A3C" stroke-width="${sw}"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}"
+      stroke-dasharray="${ci.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" stroke-linecap="round"
+      transform="rotate(-90 ${cx} ${cy})" style="transition:stroke-dashoffset .8s"/>
+    <text x="${cx}" y="${cy+sz*.09}" text-anchor="middle" fill="${col}"
+      font-size="${Math.round(sz*.195)}" font-weight="700">${Math.round(p*100)}%</text>
+  </svg>`;
+}
+
+/* ===================================================
+   CHART — buffer pattern, split ideal, prominent actual
+   =================================================== */
+function drawChart(cid,pts,maxY,unit,opts){
+  opts=opts||{};
+  var c=$('ch-'+cid); if (!c) return;
+  var W=c.offsetWidth||320;
+  var PL=40,PR=8,PT=10,PB=22,CH=138,SH=CH+PT+PB;
+  var cw=Math.max(W-PL-PR,10),n=pts.length;
+  if (!n) return;
+  function xf(i){ return PL+(n>1?(i/(n-1))*cw:cw/2); }
+  function yf(v){ return PT+(maxY>0?(1-Math.min(v,maxY)/maxY):0)*CH; }
+
+  /* path builder with optional start/end index */
+  function mkD(key,s,e){
+    s=s==null?0:s; e=e==null?n-1:Math.min(e,n-1);
+    var d='',seg=false;
+    for(var i=s;i<=e;i++){
+      var v=pts[i][key]; if(v==null){seg=false;continue;}
+      var x=xf(i).toFixed(1),y=yf(v).toFixed(1);
+      d+=seg?` L${x} ${y}`:` M${x} ${y}`; seg=true;
+    }
+    return d;
+  }
+
+  var hatchId='hatch-'+cid;
+  var bufStartIdx=opts.bufStartIdx, hasBuf=bufStartIdx>=0&&bufStartIdx<n;
+  var lastActualI=opts.lastTi>=0?opts.lastTi:-1;
+
+  /* Y ticks: 0, half, total */
+  var yt=[0,Math.round(maxY/2),maxY];
+  /* X ticks: start, mid, end */
+  var xt=n>2?[0,Math.floor((n-1)/2),n-1]:(n===2?[0,1]:[0]);
+
+  var parts=[
+    '<defs>',
+    /* diagonal hatch pattern for buffer zone */
+    `<pattern id="${hatchId}" x="0" y="0" width="8" height="8" patternUnits="userSpaceOnUse">`,
+    `<line x1="0" y1="8" x2="8" y2="0" stroke="#636366" stroke-width="1.2" opacity=".45"/>`,
+    '</pattern>',
+    '</defs>',
+    `<svg id="sv-${cid}" width="${W}" height="${SH}" style="display:block;touch-action:none">`
+  ];
+
+  /* ── Buffer region ── */
+  if (hasBuf) {
+    var bx=xf(bufStartIdx).toFixed(1);
+    var bw=(xf(n-1)-parseFloat(bx)).toFixed(1);
+    if (parseFloat(bw)>2) {
+      /* dark base */
+      parts.push(`<rect x="${bx}" y="${PT}" width="${bw}" height="${CH}" fill="#1a1a1c"/>`);
+      /* hatch overlay */
+      parts.push(`<rect x="${bx}" y="${PT}" width="${bw}" height="${CH}" fill="url(#${hatchId})"/>`);
+      /* bold boundary line */
+      parts.push(`<line x1="${bx}" y1="${PT}" x2="${bx}" y2="${PT+CH}" stroke="#636366" stroke-width="2" opacity=".7"/>`);
+      /* BUFFER label */
+      if (parseFloat(bw)>30) {
+        parts.push(`<text x="${(parseFloat(bx)+4).toFixed(1)}" y="${(PT+13).toFixed(1)}" fill="#636366" font-size="8" font-weight="700" letter-spacing="1" opacity=".85">BUFFER</text>`);
+      }
+    }
+  }
+
+  /* ── Grid ── */
+  yt.forEach(function(t){
+    parts.push(`<line x1="${PL}" y1="${yf(t).toFixed(1)}" x2="${PL+cw}" y2="${yf(t).toFixed(1)}" stroke="#3A3A3C" stroke-width="1"/>`);
+    parts.push(`<text x="${PL-3}" y="${(yf(t)+4).toFixed(1)}" text-anchor="end" fill="#636366" font-size="9">${t}</text>`);
+  });
+  xt.forEach(function(i){
+    var a=i===0?'start':i===n-1?'end':'middle';
+    parts.push(`<text x="${xf(i).toFixed(1)}" y="${SH-3}" text-anchor="${a}" fill="#636366" font-size="9">${esc(pts[i]?pts[i].label:'')}</text>`);
+  });
+
+  /* ── Req line (behind everything) ── */
+  var reqD=mkD('req');
+  if (reqD) parts.push(`<path d="${reqD}" fill="none" stroke="#FF9F0A" stroke-width="1.5" stroke-dasharray="5 3" opacity=".55"/>`);
+
+  /* ── Ideal line (split at buffer: solid then faded-dotted) ── */
+  var idealEnd=hasBuf?bufStartIdx-1:n-1;
+  var idealD1=mkD('ideal',0,idealEnd);
+  if (idealD1) parts.push(`<path d="${idealD1}" fill="none" stroke="#5B9CF6" stroke-width="1.5" stroke-dasharray="6 4" opacity=".55"/>`);
+  if (hasBuf) {
+    var idealD2=mkD('ideal',bufStartIdx,n-1);
+    if (idealD2) parts.push(`<path d="${idealD2}" fill="none" stroke="#5B9CF6" stroke-width="1" stroke-dasharray="3 4" opacity=".2"/>`);
+  }
+
+  /* ── Actual line: solid, no glow, round caps — drawn BEFORE dots ── */
+  var actualD=mkD('actual');
+  if (actualD) {
+    parts.push(`<path d="${actualD}" fill="none" stroke="#B8860B" stroke-width="2.5"`
+      +` stroke-linecap="round" stroke-linejoin="round"/>`);
+  }
+
+  /* ── Dots: one per day with actual progress input ── */
+  /*  hasProgress=true  → user entered data that day  → show dot
+      hasProgress=false → carry-forward or anchor      → no dot     */
+  for (var di=0; di<pts.length; di++) {
+    if (!pts[di].hasProgress || pts[di].actual===null) continue;
+    var ddx=xf(di).toFixed(1), ddy=yf(pts[di].actual).toFixed(1);
+    if (di===lastActualI) {
+      /* current position: larger, white-core dot */
+      parts.push(`<circle cx="${ddx}" cy="${ddy}" r="7" fill="#B8860B" opacity=".18"/>`);
+      parts.push(`<circle cx="${ddx}" cy="${ddy}" r="4.5" fill="#B8860B"/>`);
+      parts.push(`<circle cx="${ddx}" cy="${ddy}" r="1.8" fill="#fff"/>`);
+    } else {
+      /* past progress day: smaller solid dot */
+      parts.push(`<circle cx="${ddx}" cy="${ddy}" r="3" fill="#B8860B"/>`);
+    }
+  }
+
+  /* ── Completion marker ── */
+  if (opts.completed && lastActualI>=0) {
+    var cpt=pts[lastActualI];
+    var cdX=xf(lastActualI).toFixed(1), cdY=yf(cpt.actual||0).toFixed(1);
+    parts.push(`<text x="${cdX}" y="${(parseFloat(cdY)-12).toFixed(1)}" text-anchor="middle" fill="#C89B3C" font-size="9" font-weight="700">✓完了</text>`);
+  }
+
+  /* ── Crosshair ── */
+  parts.push(`<line id="cr-${cid}" x1="-1" y1="${PT}" x2="-1" y2="${PT+CH}" stroke="#AEAEB2" stroke-width="1" opacity=".3"/>`);
+  parts.push('</svg>');
+  parts.push(`<div id="tp-${cid}" style="display:none;position:absolute;top:6px;background:#2C2C2E;border:1px solid #48484A;border-radius:10px;padding:8px 12px;pointer-events:none;z-index:9;min-width:118px;box-shadow:0 4px 18px rgba(0,0,0,.6)"></div>`);
+
+  c.style.position='relative';
+  c.innerHTML=parts.join('');
+
+  var sv=$('sv-'+cid),cr=$('cr-'+cid),tp=$('tp-'+cid);
+
+  function showAt(clientX){
+    var rc=sv.getBoundingClientRect(),mx=clientX-rc.left-PL;
+    if (mx<0||mx>cw){hide();return;}
+    var idx=Math.max(0,Math.min(n-1,Math.round((mx/cw)*(n-1))));
+    var pt=pts[idx],cx2=xf(idx);
+    cr.setAttribute('x1',cx2.toFixed(1));cr.setAttribute('x2',cx2.toFixed(1));
+    tp.innerHTML=
+      `<div style="color:#AEAEB2;margin-bottom:5px;font-size:11px;font-weight:600">${esc(pt.label)}</div>`
+      +(pt.ideal!=null?`<div style="color:#5B9CF6;font-size:11px;opacity:.8">理想残り: ${pt.ideal} ${unit}</div>`:'')
+      +(pt.actual!=null?`<div style="color:#C89B3C;font-size:12px;font-weight:700">実績残り: ${pt.actual} ${unit}</div>`:'')
+      +(pt.req!=null?`<div style="color:#FF9F0A;font-size:11px;opacity:.8">必要ペース: ${pt.req} ${unit}</div>`:'');
+    tp.style.display='block';
+    var tipW=tp.offsetWidth||130,margin=8;
+    var posX=cx2+margin;
+    if (posX+tipW>W-margin) posX=Math.max(margin,cx2-tipW-margin);
+    tp.style.left=posX+'px';tp.style.right='auto';
+  }
+  function hide(){cr.setAttribute('x1',-1);cr.setAttribute('x2',-1);tp.style.display='none';}
+
+  sv.addEventListener('mousemove',function(e){showAt(e.clientX);});
+  sv.addEventListener('mouseleave',hide);
+  sv.addEventListener('touchstart',function(e){if(e.touches.length)showAt(e.touches[0].clientX);},{passive:true});
+  sv.addEventListener('touchmove',function(e){e.preventDefault();if(e.touches.length)showAt(e.touches[0].clientX);},{passive:false});
+  sv.addEventListener('touchend',hide);
+}
+
+/* ===================================================
+   RENDER (double rAF for Safari scroll stability)
+   =================================================== */
+function render(){
+  var app=$('app');
+  var inDetail=screen==='detail';
+  var scrollY=inDetail?(window.scrollY||window.pageYOffset||0):0;
+  if (screen==='home'){app.innerHTML=renderHome();return;}
+  if (screen==='form'){app.innerHTML=renderForm();return;}
+  app.innerHTML=renderDetail();
+  requestAnimationFrame(function(){
+    requestAnimationFrame(function(){
+      var b=books.find(function(x){return x.id===selId;});
+      if (b){
+        var g=buildGraph(b), opts=getChartOpts(b,g);
+        drawChart(b.id,g.pts,b.total,b.unit==='pages'?'p':'問',opts);
+      }
+      if (scrollY) window.scrollTo(0,scrollY);
+    });
+  });
+}
+window.addEventListener('resize',function(){
+  if (screen!=='detail') return;
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(function(){
+    var b=books.find(function(x){return x.id===selId;});
+    if (b){var g=buildGraph(b);drawChart(b.id,g.pts,b.total,b.unit==='pages'?'p':'問',getChartOpts(b,g));}
+  },200);
+});
+
+/* ===================================================
+   HOME
+   =================================================== */
+function renderHome(){
+  var panel=renderTodayPanel();
+  var cards=books.length===0
+    ?`<div style="text-align:center;padding:60px 20px;color:#636366">
+        <div style="font-size:52px;margin-bottom:16px">📚</div>
+        <p style="font-size:16px;color:#AEAEB2;margin-bottom:6px">問題集がまだありません</p>
+        <p style="font-size:14px">右下の + から追加しよう</p>
+      </div>`
+    :books.map(bookCard).join('');
+  return `<div style="padding:52px 20px 16px">
+    <h1 style="font-size:26px;font-weight:700;letter-spacing:-.5px">問題集プランナー</h1>
+    <p style="margin-top:4px;color:#AEAEB2;font-size:14px">計画的に、確実に。</p>
+  </div>
+  ${panel}
+  <div style="padding:0 16px">${cards}</div>
+  <button class="fab" onclick="goAdd()">+</button>`;
+}
+
+function renderTodayPanel(){
+  if (!books.length) return '';
+  var td=today();
+  var raw=books.filter(function(b){return bookStats(b).map[td]!=null;});
+  if (!raw.length){
+    return `<div class="today-panel" style="opacity:.5">
+      <p class="txt-dim" style="text-align:center">今日は学習設定日がありません</p>
+    </div>`;
+  }
+  var items=raw.slice().sort(function(a,b2){
+    var la=(bookStats(a).map[td]||0)-((getProgressAmounts(a))[td]||0);
+    var lb=(bookStats(b2).map[td]||0)-((getProgressAmounts(b2))[td]||0);
+    return (lb>0?1:0)-(la>0?1:0);
+  });
+  var rows=items.map(function(b,idx){
+    var st=bookStats(b),quota=st.map[td]||0,done=(getProgressAmounts(b))[td]||0;
+    var left=quota-done,u=b.unit==='pages'?'p':'問';
+    var mpu=b.minutesPerUnit||0;
+    var vStr=left>0?`${left}${u} 残り`:left===0?'完了!':left<0?`${Math.abs(left)}${u}分先行中`:'';
+    var vCol=left>0?'#FFD60A':left===0?'#30D158':'#89C4FF';
+    var timeStr=mpu>0&&left>0?fmtMins(left*mpu):'';
+    var isLast=idx===items.length-1;
+    return `<div style="padding:6px 0${isLast?'':';border-bottom:1px solid #48484A'}">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%">${esc(b.name)}</span>
+        <span style="font-size:14px;font-weight:700;color:${vCol};flex-shrink:0;padding-left:8px">${vStr}</span>
+      </div>
+      ${timeStr?`<p style="font-size:12px;color:#636366;margin-top:2px">⏱ あと${timeStr}</p>`:''}
+    </div>`;
+  }).join('');
+  return `<div class="today-panel">
+    <h3 style="font-size:13px;font-weight:600;color:#AEAEB2;margin-bottom:10px">今日やる量</h3>
+    ${rows}
+  </div>`;
+}
+
+function bookCard(b){
+  var at=totalProgress(b),pct=b.total>0?at/b.total:0;
+  var st=bookStats(b),g=buildGraph(b);
+  var tp=g.pts.find(function(p){return p.date===today();});
+  var idealNow=tp?tp.ideal:b.total, actualNow=(tp&&tp.actual!=null)?tp.actual:b.total;
+  var diff=idealNow-actualNow;
+  var dl=Math.max(0,dateRange(today(),b.deadline).length-1);
+  var thr=Math.max(3,Math.round(b.total*0.03));
+  var urgF=dl<=0?0:dl<=3?0.4:dl<=7?0.7:1.0;
+  var adjThr=Math.max(1,Math.round(thr*urgF));
+  var u=b.unit==='pages'?'p':'問',fill=pct>=1?'#30D158':'#5B9CF6';
+  var amounts=getProgressAmounts(b);
+  var quota=st.map[today()]||0,done=amounts[today()]||0,left=quota-done;
+  /* ── status ── */
+  var sc,sl;
+  if (b.startDate > today()) {
+    sc='#636366'; sl='開始前';
+  } else if (at===0) {
+    sc='#636366'; sl='未入力';
+  } else if (diff>=0 && left<=0) {
+    sc='#30D158'; sl='順調';
+  } else if (diff>=0 && left>0) {
+    sc='#FFD60A'; sl='少し遅れ';
+  } else if (Math.abs(diff)<adjThr) {
+    sc='#FFD60A'; sl='少し遅れ';
+  } else {
+    sc='#FF453A'; sl='遅れ中';
+  }
+  var todayHtml='';
+  if (quota>0){
+    var mpu=b.minutesPerUnit||0;
+    var lStr=left>0?`${left}${u} 残り`:left===0?'完了!':left<0?`${Math.abs(left)}${u}分先行中`:'';
+    var lCol=left>0?'#FFD60A':left===0?'#30D158':'#5CE65C';
+    var timeLeft=mpu>0&&left>0?fmtMins(left*mpu):'';
+    todayHtml=`<div style="margin-top:8px;padding-top:8px;border-top:1px solid #48484A">
+      <div style="display:flex;gap:14px;font-size:12px;flex-wrap:wrap">
+        <span class="txt-muted">ノルマ: <strong style="color:#fff">${quota}${u}</strong></span>
+        <span class="txt-muted">達成: <strong style="color:#30D158">${done}${u}</strong></span>
+        <span class="txt-muted">状態: <strong style="color:${lCol}">${lStr}</strong></span>
+      </div>
+      ${timeLeft?`<p style="font-size:13px;color:#AEAEB2;margin-top:5px">⏱ あと${timeLeft}</p>`:''}
+    </div>`;
+  }
+  return `<div class="card" onclick="goDetail('${b.id}')" style="cursor:pointer">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div style="flex:1;min-width:0">
+        <span style="background:${sc}22;color:${sc};font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;display:inline-block;margin-bottom:8px">${sl}</span>
+        <h2 style="font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:4px">${esc(b.name)}</h2>
+        <p class="txt-muted">残り <strong style="color:#fff">${dl}</strong> 日・${esc(b.deadline)} 締切</p>
+        ${b.bufferDays>0?`<p class="txt-dim" style="margin-top:2px">バッファー ${b.bufferDays}日込み</p>`:''}
+      </div>${ring(pct,76,7)}
+    </div>
+    <div class="pt"><div class="pf" style="width:${Math.min(pct*100,100).toFixed(1)}%;background:${fill}"></div></div>
+    <div class="row" style="margin-top:8px">
+      <span class="txt-muted">${at} / ${b.total} ${u}</span>
+      <span class="txt-dim">1日 ${st.base}${st.rem>0?'~'+(st.base+1):''}${u}</span>
+    </div>${todayHtml}
+  </div>`;
+}
+
+/* ===================================================
+   FORM
+   =================================================== */
+var BUFS=[{v:0,l:'なし',d:'締切当日まで'},{v:3,l:'3日前',d:'少し余裕を'},{v:6,l:'6日前',d:'しっかり確保'}];
+function renderForm(){
+  var dots=[0,1,2].map(function(i){return `<div class="step${i<=formStep?' on':''}"></div>`;}).join('');
+  var body=formStep===0?step1Html():formStep===1?step2Html():step3Html();
+  return `<div class="steps">${dots}</div>${body}`;
+}
+function step1Html(){
+  var f=form,uq=f.unit==='questions';
+  return `<div style="padding:8px 20px 40px">
+    <h2 style="font-size:22px;font-weight:700;margin-bottom:4px">基本情報</h2>
+    <p class="txt-muted" style="margin-bottom:24px">参考書の内容を入力してください</p>
+    <div class="field"><label class="lbl">参考書・問題集の名前 *</label>
+      <input class="inp" id="f-name" value="${esc(f.name)}" placeholder="例: 数学 標準問題精講"></div>
+    <div class="field"><label class="lbl">取り組む目的</label>
+      <textarea class="inp" id="f-purpose" rows="3" placeholder="例: 基礎を大まかにさらう">${esc(f.purpose)}</textarea></div>
+    <div class="field"><label class="lbl">🎁 早く終わったときのご褒美</label>
+      <textarea class="inp" id="f-reward" rows="2" placeholder="例: 好きなゲームを買う!">${esc(f.reward)}</textarea></div>
+    <div class="field"><label class="lbl">単位 *</label>
+      <div class="seg">
+        <button class="sb${uq?' on':''}" onclick="setUnit('questions')">問題数</button>
+        <button class="sb${!uq?' on':''}" onclick="setUnit('pages')">ページ数</button>
+      </div></div>
+    <div class="field"><label class="lbl">総${f.unit==='pages'?'ページ':'問題'}数 *</label>
+      <input class="inp" id="f-total" type="number" value="${esc(f.total)}" placeholder="例: 200"></div>
+    <div class="field"><label class="lbl">1${f.unit==='pages'?'ページ':'問'}あたりの目安時間（分）</label>
+      <input class="inp" id="f-mpu" type="number" step="0.5" min="0.1" value="${esc(f.minutesPerUnit||2)}" placeholder="例: 2">
+      <p class="txt-dim" style="margin-top:5px">英単語 0.5分 ／ 数学 2〜3分 ／ 長文読解 5分</p></div>
+    <p id="err1" class="errmsg">名前と問題数(1以上)を入力してください</p>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="btn btn-g" style="flex:1" onclick="goHome()">← 戻る</button>
+      <button class="btn btn-p" style="flex:2" onclick="next1()">次へ →</button>
+    </div></div>`;
+}
+function step2Html(){
+  var f=form;
+  var bufs=BUFS.map(function(o){
+    return `<button class="bb${f.bufferDays===o.v?' on':''}" onclick="setBuf(${o.v})">
+      <div style="font-weight:700;font-size:15px">${o.l}</div><div style="font-size:11px;margin-top:2px">${o.d}</div>
+    </button>`;
+  }).join('');
+  var dbtns=DOWJP.map(function(d,i){
+    var on=(f.selectedDays||[]).indexOf(i)>=0;
+    return `<button class="db${on?' on':''}" onclick="toggleDay(${i})">${d}</button>`;
+  }).join('');
+  return `<div style="padding:8px 20px 40px">
+    <h2 style="font-size:22px;font-weight:700;margin-bottom:4px">スケジュール</h2>
+    <p class="txt-muted" style="margin-bottom:24px">学習計画を設定しましょう</p>
+    <div class="field"><label class="lbl">開始日 *</label>
+      <input class="inp" type="date" id="f-start" value="${esc(f.startDate)}" onchange="setFormStart(this.value)"></div>
+    <div class="field"><label class="lbl">締切日 *</label>
+      <input class="inp" type="date" id="f-dead" value="${esc(f.deadline)}" onchange="setFormDeadline(this.value)"></div>
+    <div class="field"><label class="lbl">バッファー設定</label><div class="bufs">${bufs}</div></div>
+    <div class="field"><label class="lbl">学習する日</label>
+      <div class="seg" style="margin-bottom:10px">
+        <button class="sb${f.mode==='every'?' on':''}" onclick="setMode('every')">毎日</button>
+        <button class="sb${f.mode==='select'?' on':''}" onclick="setMode('select')">曜日選択</button>
+      </div>
+      ${f.mode==='select'?`<div class="days">${dbtns}</div>`:''}
+    </div>
+    <p id="err2" class="errmsg">締切日を正しく入力してください</p>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="btn btn-g" style="flex:1" onclick="prevStep()">← 戻る</button>
+      <button class="btn btn-p" style="flex:2" onclick="next2()">次へ →</button>
+    </div></div>`;
+}
+function step3Html(){
+  var f=form;
+  var mock={startDate:f.startDate,deadline:f.deadline,bufferDays:f.bufferDays||0,mode:f.mode,selectedDays:f.selectedDays,total:Number(f.total),adjustments:{}};
+  var st=bookStats(mock);
+  var eff=f.deadline?addDays(f.deadline,-(f.bufferDays||0)):'';
+  var ul=f.unit==='pages'?'ページ':'問';
+  var rows=[
+    f.purpose?['目的',f.purpose]:null,f.reward?['🎁 ご褒美',f.reward]:null,
+    ['総量',f.total+' '+ul],['締切',f.deadline],
+    f.bufferDays>0?['バッファー',f.bufferDays+'日前 (実質 '+eff+' まで)']:null,
+    ['学習日',f.mode==='every'?'毎日':DOWJP.filter(function(_,i){return(f.selectedDays||[]).indexOf(i)>=0;}).join('・')+'曜日'],
+    ['学習日数',st.ld.length+' 日']
+  ].filter(Boolean).map(function(r){
+    return `<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #48484A">
+      <span class="txt-muted" style="flex-shrink:0;margin-right:12px">${esc(r[0])}</span>
+      <span style="font-size:13px;text-align:right">${esc(r[1])}</span></div>`;
+  }).join('');
+  var baseLabel=st.rem>0?st.base+'~'+(st.base+1):''+st.base;
+  return `<div style="padding:8px 20px 40px">
+    <h2 style="font-size:22px;font-weight:700;margin-bottom:4px">確認</h2>
+    <p class="txt-muted" style="margin-bottom:20px">計画内容を確認してください</p>
+    <div class="card" style="margin-bottom:16px">
+      <h3 style="font-size:18px;margin-bottom:14px">${esc(f.name)}</h3>${rows}
+      <div style="margin-top:16px;background:#3A3A3C;border-radius:14px;padding:14px 0;text-align:center">
+        <div class="txt-dim" style="margin-bottom:4px">1日あたりの目標</div>
+        <div style="font-size:40px;font-weight:700;color:#89C4FF;line-height:1.1">${baseLabel}</div>
+        <div class="txt-muted">${ul} / 日</div>
+      </div></div>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-g" style="flex:1" onclick="prevStep()">← 戻る</button>
+      <button class="btn btn-p" style="flex:2" onclick="saveBook()">✓ 保存する</button>
+    </div></div>`;
+}
+
+/* ===================================================
+   DETAIL
+   =================================================== */
+function renderDetail(){
+  var b=books.find(function(x){return x.id===selId;});
+  if (!b) return '<p style="padding:20px">エラー</p>';
+  var at=totalProgress(b), pct=b.total>0?at/b.total:0;
+  var u=b.unit==='pages'?'p':'問', ul=b.unit==='pages'?'ページ':'問';
+  var st=bookStats(b), g=buildGraph(b);
+  var tp=g.pts.find(function(p){return p.date===today();});
+  var ir=tp?tp.ideal:b.total, ar=(tp&&tp.actual!=null)?tp.actual:b.total;
+  var diff=ir-ar, dl=Math.max(0,dateRange(today(),b.deadline).length-1);
+  var thr=Math.max(3,Math.round(b.total*0.03));
+  var urgF=dl<=0?0:dl<=3?0.4:dl<=7?0.7:1.0, adjThr=Math.max(1,Math.round(thr*urgF));
+  var sc,stext;
+  var quota=st.map[today()]||0;
+  var amounts=getProgressAmounts(b);
+  var doneToday=amounts[today()]||0;
+  var leftToday=quota-doneToday;
+  if (b.startDate > today()) {
+    sc='#636366'; stext='開始前';
+  } else if (at===0) {
+    sc='#636366'; stext='まだ未入力';
+  } else if (diff>=0 && leftToday<=0) {
+    sc='#30D158'; stext='計画より '+diff+u+' 先行中 👍';
+  } else if (diff>=0 && leftToday>0) {
+    sc='#FFD60A'; stext='今日あと '+leftToday+u+'（累積は先行中）';
+  } else if (diff<0 && Math.abs(diff)<adjThr) {
+    sc='#FFD60A'; stext='計画より '+Math.abs(diff)+u+' 遅れ中';
+  } else {
+    sc='#FF453A'; stext='計画より '+Math.abs(diff)+u+' 遅れ中';
+  }
+  var tdp=doneToday, isComplete=pct>=1;
+  var upcoming=st.ld.filter(function(d){return d>=today();}).slice(0,14);
+  var adj=b.adjustments||{};
+  return `<div>
+    ${renderDetailNav(b)}
+    ${detOpen.del?renderDeleteConfirm(b):''}
+    <div style="padding:0 16px">
+      ${isComplete?renderCompleteBanner(b):''}
+      ${!g.canFinish&&!isComplete?renderWarnBanner():''}
+      ${(b.purpose||b.reward)?renderInfoPanel(b):''}
+      ${renderStatsCard(b,at,pct,sc,stext,dl,u,ul)}
+      ${renderProgressCard(b,amounts,u,ul,tdp)}
+      ${renderChartCard(b,u,ul)}
+      ${renderAdjPanel(b,st,u,upcoming,adj)}
+    </div></div>`;
+}
+function renderDetailNav(b){
+  return `<div style="padding:52px 20px 12px;display:flex;align-items:center;gap:10px">
+    <button onclick="goHome()" style="background:none;border:none;color:#5B9CF6;font-size:17px;cursor:pointer;font-family:inherit;padding:0;flex-shrink:0">‹ 戻る</button>
+    <h1 style="flex:1;font-size:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${esc(b.name)}</h1>
+    <button onclick="goEdit()" style="background:none;border:none;color:#5B9CF6;font-size:14px;cursor:pointer;font-family:inherit;flex-shrink:0">編集</button>
+    <button onclick="setDetDel(true)" style="background:none;border:none;color:#FF453A;font-size:14px;cursor:pointer;font-family:inherit;flex-shrink:0">削除</button>
+  </div>`;
+}
+function renderDeleteConfirm(b){
+  return `<div style="margin:0 16px 12px;background:rgba(255,67,58,.1);border:1px solid #FF453A;border-radius:14px;padding:14px 16px">
+    <p style="font-size:14px;margin-bottom:12px">「${esc(b.name)}」を削除しますか？</p>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-g" style="padding:10px;flex:1" onclick="setDetDel(false)">キャンセル</button>
+      <button class="btn btn-r" style="padding:10px;flex:1" onclick="deleteBook()">削除する</button>
+    </div></div>`;
+}
+function renderCompleteBanner(b){
+  return `<div style="background:rgba(48,209,88,.15);border:1px solid #30D158;border-radius:16px;padding:14px;margin-bottom:12px;text-align:center">
+    <div style="font-size:24px;margin-bottom:4px">🎉</div>
+    <div style="font-size:16px;font-weight:700;color:#30D158">完了! おつかれさまでした!</div>
+    ${b.reward?`<div class="txt-muted" style="margin-top:4px">🎁 ${esc(b.reward)}</div>`:''}
+  </div>`;
+}
+function renderWarnBanner(){
+  return `<div style="background:rgba(255,67,58,.08);border:1px solid rgba(255,67,58,.4);border-radius:14px;padding:10px 14px;margin-bottom:12px">
+    <span style="font-size:13px;color:#FF453A">⚠ このスケジュールでは締切までに完了できない可能性があります</span>
+  </div>`;
+}
+function renderInfoPanel(b){
+  return `<div style="margin-bottom:12px">
+    <button class="cb" style="border-radius:${detOpen.info?'14px 14px 0 0':'14px'}" onclick="toggleDetInfo()">
+      <span>📌 目的・ご褒美</span><span style="color:#636366;font-size:12px">${detOpen.info?'▲':'▼'}</span>
+    </button>
+    ${detOpen.info?`<div style="background:#2C2C2E;border-radius:0 0 14px 14px;padding:12px 16px;border:1px solid #48484A;border-top:none">
+      ${b.purpose?`<p class="txt-muted" style="margin-bottom:8px"><span style="color:#89C4FF;font-weight:600">目的: </span>${esc(b.purpose)}</p>`:''}
+      ${b.reward?`<p class="txt-muted"><span style="color:#FFD60A;font-weight:600">🎁 ご褒美: </span>${esc(b.reward)}</p>`:''}
+    </div>`:''}
+  </div>`;
+}
+function renderStatsCard(b,at,pct,sc,stext,dl,u,ul){
+  var streak=getStreak(b);
+  return `<div class="card" style="display:flex;gap:18px;align-items:center">
+    ${ring(pct,88,8)}
+    <div style="flex:1;min-width:0">
+      <div style="font-size:22px;font-weight:700;line-height:1.2">${at}<span class="txt-muted" style="font-weight:400"> / ${b.total} ${ul}</span></div>
+      <div style="font-size:13px;color:${sc};margin-top:6px;font-weight:600">${esc(stext)}</div>
+      <div class="txt-muted" style="margin-top:8px">残り <strong style="color:#fff">${dl}</strong> 日・${esc(b.deadline)} 締切</div>
+      ${b.bufferDays>0?`<div class="txt-dim" style="margin-top:2px">バッファー ${b.bufferDays}日込み</div>`:''}
+      ${streak>1?`<div style="margin-top:6px"><span style="background:rgba(255,214,10,.12);color:#FFD60A;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px">🔥 ${streak}日連続達成</span></div>`:''}
+    </div>
+  </div>`;
+}
+function renderProgressCard(b,amounts,u,ul,tdp){
+  var idp=amounts[detOpen.idate]||0;
+  var st=bookStats(b);
+  var quota=st.map[today()]||0;
+  var done=amounts[today()]||0;
+  var leftToday=quota-done;   /* can go negative (ahead) */
+  var mpu=b.minutesPerUnit||0;
+  /* time remaining only when positive left */
+  var timeLeft=mpu>0&&leftToday>0?fmtMins(leftToday*mpu):'';
+  /* today header badge: "今日 15問 / 達成率 120%" — no cap */
+  var achRate=quota>0?Math.round(tdp/quota*100):0;
+  var todayBadge=tdp>0
+    ?`<span style="font-size:12px;color:#30D158;font-weight:600">今日 ${tdp}${u}${quota>0?' / 達成率 '+achRate+'%':''}</span>`:'';
+  /* main status block */
+  var statusBlock='';
+  if (quota>0){
+    if (leftToday>0){
+      statusBlock=`<div style="font-size:26px;font-weight:700;color:#fff;line-height:1.1">あと <span style="color:#89C4FF">${leftToday}${u}</span></div>
+        <div class="txt-dim" style="margin-top:4px">ノルマ ${quota}${u}${timeLeft?' ／ ⏱ '+timeLeft:''}</div>`;
+    } else if (leftToday===0){
+      statusBlock=`<div style="font-size:20px;font-weight:700;color:#30D158">✓ 今日のノルマ完了！</div>
+        <div class="txt-dim" style="margin-top:4px">ノルマ ${quota}${u}</div>`;
+    } else {
+      /* ahead: bright lime green */
+      statusBlock=`<div style="font-size:22px;font-weight:700;color:#5CE65C">${Math.abs(leftToday)}${u}先行中 🎉</div>
+        <div class="txt-dim" style="margin-top:4px">ノルマ ${quota}${u}</div>`;
+    }
+  }
+  return `<div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <span class="sec-title">進捗を記録</span>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        ${todayBadge}
+        ${idp>0?`<button onclick="undoDate()" style="background:none;border:none;color:#636366;font-size:12px;cursor:pointer;font-family:inherit">リセット</button>`:''}
+      </div>
+    </div>
+    ${statusBlock?`<div style="background:#3A3A3C;border-radius:12px;padding:12px 14px;margin-bottom:10px">${statusBlock}</div>`:''}
+    <div style="width:100%;min-width:0;margin-bottom:8px">
+      <input type="date" class="inp" id="det-date" value="${esc(detOpen.idate)}" max="${today()}" min="${esc(b.startDate)}" onchange="setDetDate(this.value)">
+    </div>
+    ${idp>0?`<p style="font-size:12px;color:#5B9CF6;margin-bottom:8px">${fmt(detOpen.idate)}: すでに ${idp}${u} 記録済み (追加すると合算)</p>`:''}
+    <div style="display:flex;gap:10px">
+      <input type="number" id="prog-inp" class="inp" style="flex:1;min-width:0" placeholder="${ul}数を入力" onkeydown="if(event.key==='Enter')addProg()">
+      <button onclick="addProg()" style="padding:12px 16px;border-radius:12px;border:none;background:#5B9CF6;color:#fff;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;flex-shrink:0">追加</button>
+    </div>
+    <p class="txt-dim" style="margin-top:8px">複数回追加すると自動で合算されます</p>
+  </div>`;
+}
+function renderChartCard(b,u,ul){
+  return `<div class="card">
+    <h3 class="sec-title" style="margin-bottom:14px">進捗グラフ</h3>
+    <div id="ch-${esc(b.id)}"></div>
+    <div class="legend">
+      <span style="color:#5B9CF6;opacity:.7">‥ 理想残り</span>
+      <span style="color:#C89B3C">— 実績残り</span>
+      <span style="color:#FF9F0A;opacity:.7">‥ 必要ペース</span>
+    </div>
+  </div>`;
+}
+function renderAdjPanel(b,st,u,upcoming,adj){
+  var base=st.base;
+  var adjRows=upcoming.map(function(date){
+    var isAdj=adj[date]!==undefined;
+    var v=adjLocal[date]!==undefined?adjLocal[date]:(isAdj?adj[date]:base);
+    return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+      <span class="txt-muted" style="min-width:88px;flex-shrink:0">${fmt(date)}</span>
+      <input type="number"
+        style="flex:1;min-width:0;background:#3A3A3C;border:1px solid ${isAdj?'#5B9CF6':'#48484A'};border-radius:8px;padding:8px 10px;color:#fff;font-size:16px;outline:none;font-family:inherit"
+        value="${v}" onchange="setAdjVal('${date}',this.value)" onblur="adjCommit('${date}')" onkeydown="if(event.key==='Enter')this.blur()">
+      <span class="txt-dim" style="flex-shrink:0">${u}</span>
+      ${isAdj?`<button onclick="adjReset('${date}')" style="background:none;border:none;color:#636366;cursor:pointer;font-size:18px;line-height:1;flex-shrink:0">×</button>`:'<div style="width:24px;flex-shrink:0"></div>'}
+    </div>`;
+  }).join('');
+  return `<div style="margin-bottom:12px">
+    <button class="cb" style="border-radius:${detOpen.adj?'14px 14px 0 0':'14px'}" onclick="toggleDetAdj()">
+      <span>⚙ 日別の目標量を調整</span>
+      <span style="color:#636366;font-size:12px">${detOpen.adj?'▲':'▼'}</span>
+    </button>
+    ${detOpen.adj?`<div style="background:#2C2C2E;border:1px solid #48484A;border-top:none;border-radius:0 0 14px 14px;padding:16px;max-height:300px;overflow-y:auto">
+      <p class="txt-dim" style="margin-bottom:12px">基準: ${base} ${u}/日 (直近14日 — 変えてブラー or Enterで保存)</p>
+      ${upcoming.length===0?'<p class="txt-dim">今後の学習日がありません</p>':adjRows}
+    </div>`:''}
+  </div>`;
+}
+
+/* ===================================================
+   ACTIONS
+   =================================================== */
+function goHome(){screen='home';selId=null;render();}
+function goAdd(){form=mkForm();formStep=0;screen='form';render();}
+function goDetail(id){
+  selId=id;screen='detail';
+  detOpen={info:false,adj:false,del:false,idate:today()};
+  var b=books.find(function(x){return x.id===id;});
+  if (b){var st=bookStats(b),adj=b.adjustments||{};
+    st.ld.filter(function(d){return d>=today();}).slice(0,14).forEach(function(d){adjLocal[d]=adj[d]!==undefined?adj[d]:st.base;});}
+  render();
+}
+function goEdit(){
+  var b=books.find(function(x){return x.id===selId;}); if (!b) return;
+  form={id:b.id,name:b.name,purpose:b.purpose||'',reward:b.reward||'',unit:b.unit,total:String(b.total),
+    minutesPerUnit:b.minutesPerUnit||2,
+    startDate:b.startDate,deadline:b.deadline,bufferDays:b.bufferDays||0,mode:b.mode||'every',
+    selectedDays:b.selectedDays||[1,2,3,4,5],adjustments:b.adjustments||{},
+    progress:b.progress||{},dailyLog:b.dailyLog||{}};
+  formStep=0;screen='form';render();
+}
+function collectStep1(){
+  var map={'f-name':'name','f-purpose':'purpose','f-reward':'reward','f-total':'total','f-mpu':'minutesPerUnit'};
+  Object.keys(map).forEach(function(id){var el=$(id);if(el)form[map[id]]=el.value;});
+}
+function collectStep2(){
+  var s=$('f-start'),d=$('f-dead');
+  if(s&&s.value)form.startDate=s.value;
+  if(d&&d.value)form.deadline=d.value;
+}
+function setUnit(u){collectStep1();form.unit=u;render();}
+function setBuf(v){collectStep2();form.bufferDays=v;render();}
+function setMode(m){collectStep2();form.mode=m;render();}
+function toggleDay(i){
+  collectStep2();
+  var c=form.selectedDays||[],idx=c.indexOf(i);
+  form.selectedDays=idx>=0?c.filter(function(x){return x!==i;}):c.concat([i]).sort(function(a,b){return a-b;});
+  render();
+}
+function next1(){
+  collectStep1();
+  if (!form.name.trim()||!form.total||Number(form.total)<=0){var e=$('err1');if(e)e.style.display='block';return;}
+  formStep=1;render();
+}
+function next2(){
+  collectStep2();
+  var ok=form.deadline&&form.deadline>=form.startDate&&(form.mode==='every'||(form.selectedDays||[]).length>0);
+  if (!ok){var e=$('err2');if(e)e.style.display='block';return;}
+  formStep=2;render();
+}
+function prevStep(){if(formStep===2)collectStep2();formStep=formStep-1;render();}
+function saveBook(){
+  collectStep1();
+  var b={id:form.id||uid(),name:form.name,purpose:form.purpose,reward:form.reward,unit:form.unit,
+    total:Number(form.total),minutesPerUnit:Number(form.minutesPerUnit)||2,
+    startDate:form.startDate,deadline:form.deadline,
+    bufferDays:form.bufferDays||0,mode:form.mode,selectedDays:form.selectedDays||[1,2,3,4,5],
+    adjustments:form.adjustments||{},progress:form.progress||{},dailyLog:form.dailyLog||{}};
+  books=books.find(function(x){return x.id===b.id;})?books.map(function(x){return x.id===b.id?b:x;}):books.concat([b]);
+  save();screen='home';render();
+}
+function addProg(){
+  /* Sync date from DOM in case iOS onchange hasn't fired yet */
+  var dateEl=$('det-date');
+  if (dateEl && dateEl.value) detOpen.idate=dateEl.value;
+  var inp=$('prog-inp'),n=Number(inp?inp.value:'');if(!n||n<=0)return;
+  var b=books.find(function(x){return x.id===selId;});if(!b)return;
+  var d=detOpen.idate, st=bookStats(b), target=st.map[d]||0;
+  /* Update progress (backward compat) */
+  var prog=Object.assign({},b.progress||{});
+  prog[d]=(prog[d]||0)+n;
+  /* Update dailyLog (new structured format for future analytics) */
+  var dl=Object.assign({},b.dailyLog||{});
+  var existing=dl[d]||{amount:0};
+  var newAmt=(existing.amount||0)+n;
+  dl[d]={amount:newAmt, target:target, achieved:newAmt>=target, surplus:newAmt-target};
+  books=books.map(function(x){return x.id===b.id?Object.assign({},b,{progress:prog,dailyLog:dl}):x;});
+  save();
+  if(inp)inp.value='';
+  render();
+  requestAnimationFrame(function(){var el=$('prog-inp');if(el)el.focus();});
+}
+function undoDate(){
+  var b=books.find(function(x){return x.id===selId;});if(!b)return;
+  var d=detOpen.idate;
+  var prog=Object.assign({},b.progress||{});delete prog[d];
+  var dl=Object.assign({},b.dailyLog||{});delete dl[d];
+  books=books.map(function(x){return x.id===b.id?Object.assign({},b,{progress:prog,dailyLog:dl}):x;});
+  save();render();
+}
+function deleteBook(){books=books.filter(function(x){return x.id!==selId;});save();screen='home';selId=null;render();}
+function adjCommit(date){
+  var b=books.find(function(x){return x.id===selId;});if(!b)return;
+  var raw=adjLocal[date],n=Number(raw),st=bookStats(b);
+  var na=Object.assign({},b.adjustments||{});
+  if(raw===''||raw==null||isNaN(n)||n<0)delete na[date];
+  else if(n===st.base)delete na[date];
+  else na[date]=n;
+  var upd=Object.assign({},b,{adjustments:na});
+  books=books.map(function(x){return x.id===b.id?upd:x;});
+  save();
+  var st2=bookStats(upd);
+  st2.ld.filter(function(d){return d>=today();}).slice(0,14).forEach(function(d){adjLocal[d]=na[d]!==undefined?na[d]:st2.base;});
+  render();
+}
+function adjReset(date){
+  var b=books.find(function(x){return x.id===selId;});if(!b)return;
+  var na=Object.assign({},b.adjustments||{});delete na[date];
+  var upd=Object.assign({},b,{adjustments:na});
+  books=books.map(function(x){return x.id===b.id?upd:x;});
+  save();
+  var st2=bookStats(upd);
+  st2.ld.filter(function(d){return d>=today();}).slice(0,14).forEach(function(d){adjLocal[d]=na[d]!==undefined?na[d]:st2.base;});
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
